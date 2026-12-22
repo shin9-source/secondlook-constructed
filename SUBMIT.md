@@ -20,3 +20,6 @@ Curriculum-mapped audit bank, teacher class view aggregating which flaw types a 
 
 ## Links (fill at submit)
 - Prototype / repo / video: see README.md
+- Prototype: https://shin9-source.github.io/secondlook-constructed/
+- Repo: https://github.com/shin9-source/secondlook-constructed
+- Video: demo.mp4 in repo (30s; upload to YouTube at submit if Devpost asks for a link)
