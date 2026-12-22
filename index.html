@@ -1,0 +1,82 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SecondLook — catch the confident mistake</title>
+<style>
+:root{--bg:#f7f5f0;--ink:#17202b;--mut:#5b6572;--card:#fff;--acc:#1d4ed8;--ok:#15803d;--bad:#b45309;--line:#e5e0d3}
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:780px;margin:0 auto;padding:44px 20px 80px}
+h1{font-size:46px;letter-spacing:-.02em;margin:0 0 8px}.sub{color:var(--mut);font-size:19px;margin:0 0 10px}
+.pitch{background:#17202b;color:#f7f5f0;border-radius:16px;padding:18px 22px;margin:20px 0;font-size:17px}
+.pitch b{color:#fbbf24}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px;margin:16px 0;box-shadow:0 8px 30px rgba(23,32,43,.06)}
+.tag{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--acc);font-weight:700}
+.q{font-size:21px;font-weight:650;margin:10px 0 14px}
+button.step{display:block;width:100%;text-align:left;margin:8px 0;padding:13px 16px;border:1px solid var(--line);border-radius:12px;background:#fff;font-size:16px;cursor:pointer}
+button.step:hover{border-color:var(--acc)}button.step:disabled{opacity:.6;cursor:default}
+button.step.wrong{border-color:var(--bad);background:#fff8ec}button.step.picked{outline:2px solid var(--acc)}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row button{padding:11px 18px;border-radius:12px;border:1px solid var(--line);background:#fff;font-size:16px;cursor:pointer}
+.row button.primary{background:var(--acc);color:#fff;border-color:var(--acc)}
+.diag{border-left:4px solid var(--bad);background:#fff8ec;padding:14px 16px;border-radius:0 12px 12px 0;margin-top:16px}
+.diag.ok{border-color:var(--ok);background:#f0fdf4}
+.small{color:var(--mut);font-size:14px}.bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc);transition:width .4s}
+input[type=range]{width:100%}@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style></head><body><main>
+<h1>SecondLook</h1>
+<p class="sub">AI answers sound right even when they are wrong. SecondLook trains the skill school now needs most: auditing a fluent answer, step by step.</p>
+<div class="pitch">Judge path, 60 seconds: <b>read the AI solution → tap the first wrong step → say how sure you are → see the flaw → prove it on a transfer case.</b></div>
+<div class="bar"><i id="prog" style="width:0%"></i></div>
+<p class="small" id="meta"></p>
+<section class="card" id="stage" aria-live="polite"></section>
+<p class="small">Built for ConstructEd 2026 · AI-assisted development disclosed · No account, no tracking, works offline. Confidence is scored with a Brier score, so honest uncertainty beats bluffing.</p>
+</main>
+<script type="module">
+import {BANK, grade, scoreSession} from './logic.mjs';
+let i=0, events=[], picked=null;
+const stage=document.getElementById('stage'), meta=document.getElementById('meta'), prog=document.getElementById('prog');
+function render(){
+  if(i>=BANK.length) return finish();
+  const item=BANK[i]; picked=null;
+  prog.style.width=(100*i/BANK.length)+'%';
+  meta.textContent=`Audit ${i+1} of ${BANK.length} · ${item.subject}`;
+  stage.innerHTML=`<span class="tag">Find the first wrong step</span><div class="q">${item.prompt}</div>`+
+    item.steps.map((s,j)=>`<button class="step" data-j="${j}"><b>Step ${j+1}.</b> ${s}</button>`).join('')+
+    `<p class="small">How sure are you? <b id="confVal">70%</b></p>
+     <input type="range" id="conf" min="50" max="100" value="70" aria-label="Confidence percent">
+     <div class="row"><button class="primary" id="check" disabled>Check my audit</button></div><div id="out"></div>`;
+  const conf=document.getElementById('conf');
+  conf.oninput=()=>document.getElementById('confVal').textContent=conf.value+'%';
+  stage.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>{
+    picked=+b.dataset.j;
+    stage.querySelectorAll('[data-j]').forEach(x=>x.classList.toggle('picked',x===b));
+    document.getElementById('check').disabled=false;});
+  document.getElementById('check').onclick=()=>{
+    const g=grade(item,picked,+conf.value);
+    stage.querySelectorAll('button.step').forEach((b,j)=>{b.disabled=true;
+      if(j===item.wrong)b.classList.add('wrong');});
+    document.getElementById('check').disabled=true;
+    document.getElementById('out').innerHTML=
+      `<div class="diag ${g.correct?'ok':''}"><b>${g.verdict}</b><br><b>The flaw:</b> ${g.flaw}<br><b>Repair:</b> ${g.repair}</div>
+       <p class="q" style="font-size:19px">Prove it — transfer: ${item.transfer.q}</p>`+
+      item.transfer.options.map((o,j)=>`<button class="step" data-t="${j}">${o}</button>`).join('');
+    stage.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{
+      events.push({...g,confidence:+conf.value,transferCorrect:+b.dataset.t===item.transfer.answer});
+      i++; render();});
+  };
+}
+function finish(){
+  prog.style.width='100%'; meta.textContent='Session complete';
+  const s=scoreSession(events);
+  stage.innerHTML=`<span class="tag">Evidence, not just a score</span>
+  <p class="q">Caught ${s.caughtPct}% of flaws · transfer ${s.transferPct}%</p>
+  <p>Calibration (Brier, lower is better): <b>${s.meanBrier}</b> · confident-and-wrong moments: <b>${s.overconfident}</b></p>
+  <p class="small">Grades are rising while understanding falls. A student who can audit an AI answer — and knows when they are unsure — owns the understanding. This report is what a teacher acts on tomorrow.</p>
+  <div class="row"><button onclick="location.reload()">Run again</button>
+  <button id="dl">Download session JSON</button></div>`;
+  document.getElementById('dl').onclick=()=>{
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([JSON.stringify({summary:s,events},null,2)],{type:'application/json'}));
+    a.download='secondlook-session.json'; a.click();};
+}
+render();
+</script></body></html>
